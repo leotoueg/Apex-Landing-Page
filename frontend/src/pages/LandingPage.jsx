@@ -1,22 +1,21 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Phone, CheckCircle, Star, Shield, Award, MapPin, Clock, ChevronDown, ChevronUp, Users, Wrench, Calendar } from "lucide-react";
+import { Phone, CheckCircle, Star, Shield, Award, MapPin, Clock, ChevronDown, ChevronUp, ChevronLeft, Users, Wrench, Calendar } from "lucide-react";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { Button } from "../components/ui/button";
 import { toast } from "sonner";
+import { VARIANTS, PROJECT_TYPES } from "./variants";
+import { offer } from "../lib/offer";
+import { captureAttribution, getAttribution, pushToDataLayer } from "../lib/tracking";
 
 const PHONE_NUMBER = "+1 (817)-506-9696";
 const PHONE_HREF = "tel:+18175069696";
 const FORM_WEBHOOK_URL = "https://services.leadconnectorhq.com/hooks/qTrXc3AYUYHnooyh3gIB/webhook-trigger/c26b38d9-061a-40fb-91ad-0990cfa7ca2b";
 const LOGO_URL = "https://customer-assets.emergentagent.com/job_apex-bath-pros/artifacts/m06telzz_logolp.png";
 
-// GTM DataLayer helper
-const pushToDataLayer = (event, data = {}) => {
-  window.dataLayer = window.dataLayer || [];
-  window.dataLayer.push({ event, ...data });
-};
+const digitsOnly = (s) => (s || "").replace(/\D/g, "");
+const isValidEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((s || "").trim());
 
 // Project images from user
 const projectImages = [
@@ -40,114 +39,163 @@ const testimonials = [
 ];
 
 // FAQ items
-const faqItems = [
+const getFaqItems = (costNote) => [
   { question: "How long does a bathroom remodel take?", answer: "Most bathroom remodels in Dallas-Fort Worth take between 2-5 days depending on the scope. Simple shower remodels can be completed in as little as 2-3 days, while full bathroom renovations typically take 4-5 days. We work efficiently to minimize disruption to your home." },
   { question: "Do you offer financing options?", answer: "Yes! We offer flexible financing options to help make your dream bathroom affordable. During your free consultation, we'll discuss payment plans that fit your budget, including low monthly payment options." },
-  { question: "What does a bathroom remodel cost in DFW?", answer: "Bathroom remodel costs in Dallas-Fort Worth vary based on the scope of work, materials selected, and size of the bathroom. We provide free, no-obligation estimates so you know exactly what to expect. Our current promotion includes $2,500 off for qualifying projects." },
+  { question: "What does a bathroom remodel cost in DFW?", answer: "Bathroom remodel costs in Dallas-Fort Worth vary based on the scope of work, materials selected, and size of the bathroom. We provide free, no-obligation estimates so you know exactly what to expect." + costNote },
   { question: "Do I need to leave my home during the remodel?", answer: "No, you don't need to leave your home. Our crews are clean, professional, and respectful of your space. We contain the work area and clean up daily. Most homeowners go about their normal routines during the remodel." },
 ];
 
-export default function LandingPage() {
+export default function LandingPage({ variant = "main" }) {
   const navigate = useNavigate();
+  const page = VARIANTS[variant] || VARIANTS.main;
+  const promo = offer();
+  const faqItems = getFaqItems(promo.faqCost);
+  const orderedTestimonials = page.reviewOrder
+    ? [
+        ...page.reviewOrder.map((n) => testimonials.find((t) => t.name === n)).filter(Boolean),
+        ...testimonials.filter((t) => !page.reviewOrder.includes(t.name)),
+      ]
+    : testimonials;
+  // The variant's own project type is listed first in step 1.
+  const projectOptions = [
+    ...PROJECT_TYPES.filter((p) => p.value === page.projectType),
+    ...PROJECT_TYPES.filter((p) => p.value !== page.projectType),
+  ];
+
+  const [step, setStep] = useState(1);
   const [formData, setFormData] = useState({
     name: "",
     phone: "",
     email: "",
-    address: "",
+    zip: "",
     projectType: "",
   });
+  const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [openFaq, setOpenFaq] = useState(null);
 
-  // Load Wistia script
+  // Remember which ad click brought the visitor here, and set the tab title.
   useEffect(() => {
-    const script1 = document.createElement("script");
-    script1.src = "https://fast.wistia.com/player.js";
-    script1.async = true;
-    document.head.appendChild(script1);
+    captureAttribution();
+    document.title = page.title;
+  }, [page.title]);
 
-    const script2 = document.createElement("script");
-    script2.src = "https://fast.wistia.com/embed/1q05d4qp3c.js";
-    script2.async = true;
-    script2.type = "module";
-    document.head.appendChild(script2);
-
+  // Load the Wistia video player only after the visitor interacts or after 4 seconds,
+  // so the form appears faster on phones.
+  useEffect(() => {
+    const added = [];
+    let loaded = false;
+    const load = () => {
+      if (loaded) return;
+      loaded = true;
+      const script1 = document.createElement("script");
+      script1.src = "https://fast.wistia.com/player.js";
+      script1.async = true;
+      document.head.appendChild(script1);
+      const script2 = document.createElement("script");
+      script2.src = "https://fast.wistia.com/embed/1q05d4qp3c.js";
+      script2.async = true;
+      script2.type = "module";
+      document.head.appendChild(script2);
+      added.push(script1, script2);
+    };
+    const events = ["scroll", "touchstart", "mousemove", "keydown"];
+    events.forEach((ev) => window.addEventListener(ev, load, { once: true, passive: true }));
+    const timer = setTimeout(load, 4000);
     return () => {
-      document.head.removeChild(script1);
-      document.head.removeChild(script2);
+      clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, load));
+      added.forEach((s) => s.parentNode && s.parentNode.removeChild(s));
     };
   }, []);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: name === "zip" ? digitsOnly(value).slice(0, 5) : value }));
+    if (errors[name]) setErrors((prev) => ({ ...prev, [name]: undefined }));
   };
 
-  const handleSelectChange = (value) => {
+  const chooseProject = (value) => {
     setFormData((prev) => ({ ...prev, projectType: value }));
+    setStep(2);
+    pushToDataLayer("form_start", {
+      event_category: "Lead",
+      form_name: "lead_capture",
+      project_type: value,
+      page_variant: page.id,
+    });
+  };
+
+  const validate = () => {
+    const e = {};
+    if (!formData.name.trim()) e.name = "Please enter your name";
+    const phoneDigits = digitsOnly(formData.phone);
+    if (phoneDigits.length < 10 || phoneDigits.length > 11) e.phone = "Please enter a 10-digit phone number";
+    if (!isValidEmail(formData.email)) e.email = "Please enter a valid email";
+    if (formData.zip.length !== 5) e.zip = "Please enter your 5-digit ZIP code";
+    setErrors(e);
+    return Object.keys(e).length === 0;
   };
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
-    
-    if (!formData.name || !formData.phone || !formData.email || !formData.address || !formData.projectType) {
-      toast.error("Please fill in all fields");
+    if (!formData.projectType) {
+      setStep(1);
+      return;
+    }
+    if (!validate()) {
+      toast.error("Please check the highlighted fields");
       return;
     }
 
     setIsSubmitting(true);
+    const attribution = getAttribution();
+    const lead = { ...formData, pageVariant: page.id };
 
     try {
-      // Send to webhook
       await fetch(FORM_WEBHOOK_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          name: formData.name,
-          phone: formData.phone,
-          email: formData.email,
-          address: formData.address,
+          name: formData.name.trim(),
+          phone: formData.phone.trim(),
+          email: formData.email.trim(),
+          zip: formData.zip,
+          postal_code: formData.zip,
           projectType: formData.projectType,
+          offer: promo.active ? promo.badge : "",
+          page_variant: page.id,
+          ...attribution,
           source: "apex-bath-landing-page",
           formType: "lead_capture",
           timestamp: new Date().toISOString(),
         }),
       });
-
-      // Push GTM dataLayer event
-      pushToDataLayer("form_submit", {
-        event_category: "Lead",
-        event_label: "Lead Form Submission",
-        form_name: "lead_capture",
-        project_type: formData.projectType,
-      });
-
-      // Store form data in sessionStorage for booking page
-      sessionStorage.setItem("leadData", JSON.stringify(formData));
-
-      toast.success("Thank you! Redirecting to book your consultation...");
-      
-      // Navigate to booking page
-      setTimeout(() => {
-        navigate("/booking");
-      }, 1000);
     } catch (error) {
+      // Still continue to booking even if the webhook call fails.
       console.error("Webhook error:", error);
-      // Still proceed even if webhook fails
-      sessionStorage.setItem("leadData", JSON.stringify(formData));
-      pushToDataLayer("form_submit", {
-        event_category: "Lead",
-        event_label: "Lead Form Submission",
-        form_name: "lead_capture",
-        project_type: formData.projectType,
-      });
-      toast.success("Thank you! Redirecting to book your consultation...");
-      setTimeout(() => {
-        navigate("/booking");
-      }, 1000);
-    } finally {
-      setIsSubmitting(false);
     }
+
+    pushToDataLayer("form_submit", {
+      event_category: "Lead",
+      event_label: "Lead Form Submission",
+      form_name: "lead_capture",
+      project_type: formData.projectType,
+      page_variant: page.id,
+    });
+
+    try {
+      sessionStorage.setItem("leadData", JSON.stringify(lead));
+    } catch (err) {
+      // Booking page will still work without the summary line.
+    }
+
+    toast.success("Thank you! Redirecting to book your consultation...");
+    setTimeout(() => {
+      setIsSubmitting(false);
+      navigate("/booking");
+    }, 800);
   };
 
   const handleCallClick = () => {
@@ -190,26 +238,108 @@ export default function LandingPage() {
       <section className="hero-section relative" data-testid="hero-section">
         <div className="relative z-10 max-w-7xl mx-auto px-4 md:px-8 py-8 md:py-16">
 
-          <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 items-start">
-            {/* Left Column - Content */}
+          <div className="grid lg:grid-cols-2 gap-6 lg:gap-x-12 lg:gap-y-0 items-start">
+            {/* Left Column (top) - Offer + headline. On phones the form follows right after this. */}
             <div className="text-white animate-fade-in-up">
-              <div className="offer-badge mb-6">$2,500 OFF — Limited Time</div>
-              
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold leading-tight mb-6">
-                Bathroom Remodeling in Dallas–Fort Worth Done Right — Without the Stress
-              </h1>
-              
-              <p className="text-lg md:text-xl text-white/90 mb-8 leading-relaxed">
-                Full bathroom remodels, custom designs, and fast, professional installation by a trusted local team with 50+ years of combined experience.
-              </p>
+              <div className="offer-badge mb-5" data-testid="offer-badge">{promo.badge}</div>
 
-              <ul className="space-y-4 mb-8">
-                {[
-                  "Full Bathroom Remodels (Not Just Showers)",
-                  "Custom Designs Tailored to Your Home",
-                  "Fast Turnaround (Some Projects Completed in 2–3 Days)",
-                  "Financing Options Available",
-                ].map((item, i) => (
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold leading-tight mb-4 lg:mb-6" data-testid="hero-headline">
+                {page.h1}
+              </h1>
+
+              <p className="text-lg md:text-xl text-white/90 lg:mb-8 leading-relaxed">
+                {page.sub}
+              </p>
+            </div>
+
+            {/* Right Column - Form (spans both rows on desktop) */}
+            <div id="lead-form" className="form-card p-6 md:p-8 animate-fade-in-up animation-delay-200 lg:row-span-2">
+              <div className="text-center mb-5">
+                <h3 className="text-2xl font-bold text-[#003A75] mb-2">{page.formTitle}</h3>
+                <p className="text-[#475569]">
+                  {step === 1 ? "Step 1 of 2 · What are you planning?" : "Step 2 of 2 · Where should we send your quote?"}
+                </p>
+                <div className="mt-3 h-1.5 w-full bg-slate-100 rounded-full overflow-hidden" aria-hidden="true">
+                  <div className="h-full bg-[#FF6C00] transition-all duration-300" style={{ width: step === 1 ? "50%" : "100%" }} />
+                </div>
+              </div>
+
+              {step === 1 ? (
+                <div className="space-y-3" data-testid="form-step-1">
+                  {projectOptions.map((p) => (
+                    <button
+                      key={p.value}
+                      type="button"
+                      onClick={() => chooseProject(p.value)}
+                      data-testid={`project-${p.value}`}
+                      className={`w-full h-14 px-5 rounded-xl border-2 text-left font-semibold text-[#0F172A] flex items-center justify-between transition-colors ${
+                        formData.projectType === p.value || (!formData.projectType && p.value === page.projectType)
+                          ? "border-[#FF6C00] bg-[#FFF4EC]"
+                          : "border-slate-200 hover:border-[#FF6C00] bg-white"
+                      }`}
+                    >
+                      <span>{p.label}</span>
+                      <span className="text-[#FF6C00] text-xl leading-none" aria-hidden="true">›</span>
+                    </button>
+                  ))}
+                  <p className="text-center text-sm text-[#94A3B8] pt-1">Free estimate · No obligation · Takes 30 seconds</p>
+                </div>
+              ) : (
+                <form onSubmit={handleFormSubmit} className="space-y-4" noValidate data-testid="form-step-2">
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="flex items-center gap-1 text-sm text-[#003A75] font-medium hover:underline"
+                    data-testid="form-back"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                    {PROJECT_TYPES.find((p) => p.value === formData.projectType)?.label} · Change
+                  </button>
+
+                  {[
+                    { id: "name", label: "Full Name", type: "text", placeholder: "Your full name", autoComplete: "name" },
+                    { id: "phone", label: "Phone Number", type: "tel", placeholder: "(555) 123-4567", autoComplete: "tel" },
+                    { id: "email", label: "Email Address", type: "email", placeholder: "you@email.com", autoComplete: "email" },
+                    { id: "zip", label: "ZIP Code", type: "text", placeholder: "e.g. 76102", autoComplete: "postal-code", inputMode: "numeric" },
+                  ].map((f) => (
+                    <div key={f.id}>
+                      <Label htmlFor={f.id} className="text-[#0F172A] font-medium">{f.label}</Label>
+                      <Input
+                        id={f.id}
+                        name={f.id}
+                        type={f.type}
+                        inputMode={f.inputMode}
+                        autoComplete={f.autoComplete}
+                        placeholder={f.placeholder}
+                        value={formData[f.id]}
+                        onChange={handleInputChange}
+                        data-testid={`input-${f.id}`}
+                        aria-invalid={!!errors[f.id]}
+                        className={`mt-1 h-12 focus:border-[#FF6C00] ${errors[f.id] ? "border-red-500" : "border-slate-200"}`}
+                      />
+                      {errors[f.id] && <p className="text-sm text-red-600 mt-1">{errors[f.id]}</p>}
+                    </div>
+                  ))}
+
+                  <Button
+                    type="submit"
+                    disabled={isSubmitting}
+                    data-testid="submit-form-button"
+                    className="w-full h-14 text-lg font-semibold bg-[#FF6C00] hover:bg-[#E65C00] text-white rounded-full shadow-lg hover:shadow-xl transition-all duration-200 hover:-translate-y-0.5"
+                  >
+                    {isSubmitting ? "Submitting..." : "Get My Free Quote"}
+                  </Button>
+                  <p className="text-center text-xs text-[#94A3B8]">
+                    We'll only use your details to contact you about your project.
+                  </p>
+                </form>
+              )}
+            </div>
+
+            {/* Left Column (bottom) - Bullets, badges, video */}
+            <div className="text-white animate-fade-in-up">
+              <ul className="space-y-4 mb-8 lg:mt-0">
+                {page.bullets.map((item, i) => (
                   <li key={i} className="flex items-center gap-3 text-white/95">
                     <CheckCircle className="w-5 h-5 text-[#FF6C00] flex-shrink-0" />
                     <span>{item}</span>
@@ -243,99 +373,6 @@ export default function LandingPage() {
                 </div>
               </div>
             </div>
-
-            {/* Right Column - Form */}
-            <div id="lead-form" className="form-card p-6 md:p-8 animate-fade-in-up animation-delay-200">
-              <div className="text-center mb-6">
-                <h3 className="text-2xl font-bold text-[#003A75] mb-2">Get Your Free Estimate</h3>
-                <p className="text-[#475569]">Takes 30 seconds • No obligation</p>
-              </div>
-
-              <form onSubmit={handleFormSubmit} className="space-y-4">
-                <div>
-                  <Label htmlFor="name" className="text-[#0F172A] font-medium">Full Name</Label>
-                  <Input
-                    id="name"
-                    name="name"
-                    type="text"
-                    placeholder="Your full name"
-                    value={formData.name}
-                    onChange={handleInputChange}
-                    data-testid="input-name"
-                    className="mt-1 h-12 border-slate-200 focus:border-[#FF6C00]"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="phone" className="text-[#0F172A] font-medium">Phone Number</Label>
-                  <Input
-                    id="phone"
-                    name="phone"
-                    type="tel"
-                    placeholder="(555) 123-4567"
-                    value={formData.phone}
-                    onChange={handleInputChange}
-                    data-testid="input-phone"
-                    className="mt-1 h-12 border-slate-200 focus:border-[#FF6C00]"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="email" className="text-[#0F172A] font-medium">Email Address</Label>
-                  <Input
-                    id="email"
-                    name="email"
-                    type="email"
-                    placeholder="you@email.com"
-                    value={formData.email}
-                    onChange={handleInputChange}
-                    data-testid="input-email"
-                    className="mt-1 h-12 border-slate-200 focus:border-[#FF6C00]"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="address" className="text-[#0F172A] font-medium">Address</Label>
-                  <Input
-                    id="address"
-                    name="address"
-                    type="text"
-                    placeholder="123 Main St, Dallas, TX"
-                    value={formData.address}
-                    onChange={handleInputChange}
-                    data-testid="input-address"
-                    className="mt-1 h-12 border-slate-200 focus:border-[#FF6C00]"
-                  />
-                </div>
-
-                <div>
-                  <Label className="text-[#0F172A] font-medium">Project Type</Label>
-                  <Select onValueChange={handleSelectChange} value={formData.projectType}>
-                    <SelectTrigger data-testid="select-project-type" className="mt-1 h-12 border-slate-200">
-                      <SelectValue placeholder="Select your project type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="full-remodel">Full Bathroom Remodel</SelectItem>
-                      <SelectItem value="shower-remodel">Shower Remodel</SelectItem>
-                      <SelectItem value="tub-to-shower">Tub to Shower Conversion</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <Button
-                  type="submit"
-                  disabled={isSubmitting}
-                  data-testid="submit-form-button"
-                  className="w-full h-14 text-lg font-semibold bg-[#FF6C00] hover:bg-[#E65C00] text-white rounded-full shadow-lg hover:shadow-xl transition-all duration-200 hover:-translate-y-0.5"
-                >
-                  {isSubmitting ? "Submitting..." : "Get My Free Quote"}
-                </Button>
-              </form>
-
-              <p className="text-center text-sm text-[#94A3B8] mt-4">
-                Serious inquiries only — limited availability each month.
-              </p>
-            </div>
           </div>
 
           {/* Mobile Video Section */}
@@ -360,12 +397,12 @@ export default function LandingPage() {
       {/* Offer Section */}
       <section className="section-padding bg-[#EFF6FF]" data-testid="offer-section">
         <div className="max-w-4xl mx-auto text-center">
-          <span className="text-sm uppercase tracking-widest text-[#FF6C00] font-semibold">Limited Time Offer</span>
+          <span className="text-sm uppercase tracking-widest text-[#FF6C00] font-semibold">{promo.active ? "Winter Special" : "Free Estimates"}</span>
           <h2 className="text-3xl md:text-4xl font-bold text-[#003A75] mt-4 mb-4">
-            Get $2,500 Off Your Bathroom Remodel
+            {promo.headline}
           </h2>
           <p className="text-lg text-[#475569] mb-6">
-            Available for homeowners who book a consultation before the end of spring.
+            {promo.detail}
           </p>
           <div className="flex items-center justify-center gap-2 text-[#0F172A] mb-8">
             <Clock className="w-5 h-5 text-[#FF6C00]" />
@@ -392,7 +429,7 @@ export default function LandingPage() {
           </div>
 
           <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {testimonials.slice(0, 4).map((testimonial, i) => (
+            {orderedTestimonials.slice(0, 4).map((testimonial, i) => (
               <div key={i} className="testimonial-card" data-testid={`testimonial-${i}`}>
                 <div className="flex gap-1 mb-4">
                   {[...Array(testimonial.rating)].map((_, j) => (
@@ -414,7 +451,7 @@ export default function LandingPage() {
           </div>
 
           <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6 mt-6">
-            {testimonials.slice(4).map((testimonial, i) => (
+            {orderedTestimonials.slice(4).map((testimonial, i) => (
               <div key={i + 4} className="testimonial-card" data-testid={`testimonial-${i + 4}`}>
                 <div className="flex gap-1 mb-4">
                   {[...Array(testimonial.rating)].map((_, j) => (
@@ -575,7 +612,7 @@ export default function LandingPage() {
             Ready to Upgrade Your Bathroom?
           </h2>
           <p className="text-lg text-[#475569] mb-8">
-            Book your consultation now and secure your $2,500 savings.
+            {promo.finalCta}
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Button
