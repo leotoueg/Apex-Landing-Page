@@ -4,9 +4,8 @@ import { Phone, Calendar, Clock, CheckCircle, ArrowLeft, MapPin } from "lucide-r
 import { Button } from "../components/ui/button";
 import { toast } from "sonner";
 import { getAttribution, pushToDataLayer } from "../lib/tracking";
+import { PHONE_NUMBER, callHref } from "../lib/phone";
 
-const PHONE_NUMBER = "+1 (817)-506-9696";
-const PHONE_HREF = "tel:+18175069696";
 const BOOKING_WEBHOOK_URL = "https://services.leadconnectorhq.com/hooks/qTrXc3AYUYHnooyh3gIB/webhook-trigger/ec2c733f-2f4d-4ab5-94f1-f8b1ad1b8b41";
 
 
@@ -65,10 +64,10 @@ export default function BookingPage() {
     pushToDataLayer("click_call_button", {
       event_category: "Engagement",
       event_label: "Click to Call",
-      phone_number: PHONE_NUMBER,
+      phone_number: callHref().replace("tel:", ""),
       page: "booking",
     });
-    window.location.href = PHONE_HREF;
+    window.location.href = callHref();
   };
 
   const handleBookAppointment = async () => {
@@ -154,7 +153,7 @@ export default function BookingPage() {
               className="w-full h-12 bg-[#FF6C00] hover:bg-[#E65C00] text-white font-semibold rounded-full flex items-center justify-center gap-2"
             >
               <Phone className="w-5 h-5" />
-              Questions? Call {PHONE_NUMBER}
+              Questions? Call <span data-phone-display>{PHONE_NUMBER}</span>
             </Button>
             <Button
               onClick={() => navigate("/")}
@@ -190,7 +189,7 @@ export default function BookingPage() {
             data-testid="header-call-booking"
           >
             <Phone className="w-5 h-5" />
-            <span className="hidden sm:inline">{PHONE_NUMBER}</span>
+            <span className="hidden sm:inline" data-phone-display>{PHONE_NUMBER}</span>
           </button>
         </div>
       </header>
