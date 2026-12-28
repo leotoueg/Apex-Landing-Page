@@ -3,16 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { Phone, Calendar, Clock, CheckCircle, ArrowLeft, MapPin } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { toast } from "sonner";
+import { getAttribution, pushToDataLayer } from "../lib/tracking";
 
 const PHONE_NUMBER = "+1 (817)-506-9696";
 const PHONE_HREF = "tel:+18175069696";
 const BOOKING_WEBHOOK_URL = "https://services.leadconnectorhq.com/hooks/qTrXc3AYUYHnooyh3gIB/webhook-trigger/ec2c733f-2f4d-4ab5-94f1-f8b1ad1b8b41";
 
-// GTM DataLayer helper
-const pushToDataLayer = (event, data = {}) => {
-  window.dataLayer = window.dataLayer || [];
-  window.dataLayer.push({ event, ...data });
-};
 
 // Available time slots
 const TIME_SLOTS = ["10:00 AM", "2:00 PM", "6:00 PM"];
@@ -55,9 +51,13 @@ export default function BookingPage() {
 
   useEffect(() => {
     // Get lead data from session storage
-    const data = sessionStorage.getItem("leadData");
-    if (data) {
-      setLeadData(JSON.parse(data));
+    try {
+      const data = sessionStorage.getItem("leadData");
+      if (data) {
+        setLeadData(JSON.parse(data));
+      }
+    } catch (e) {
+      // No saved lead details; booking still works.
     }
   }, []);
 
@@ -88,8 +88,11 @@ export default function BookingPage() {
           name: leadData?.name || "",
           phone: leadData?.phone || "",
           email: leadData?.email || "",
-          address: leadData?.address || "",
+          zip: leadData?.zip || "",
+          postal_code: leadData?.zip || "",
           projectType: leadData?.projectType || "",
+          page_variant: leadData?.pageVariant || "",
+          ...getAttribution(),
           appointmentDate: selectedDay.fullDate,
           appointmentTime: selectedTime,
           source: "apex-bath-landing-page",
@@ -111,7 +114,7 @@ export default function BookingPage() {
       toast.success("Appointment booked successfully!");
 
       // Clear session storage
-      sessionStorage.removeItem("leadData");
+      try { sessionStorage.removeItem("leadData"); } catch (e) { /* ignore */ }
     } catch (error) {
       console.error("Webhook error:", error);
       // Still mark as booked even if webhook fails
@@ -124,7 +127,7 @@ export default function BookingPage() {
       });
       setIsBooked(true);
       toast.success("Appointment booked successfully!");
-      sessionStorage.removeItem("leadData");
+      try { sessionStorage.removeItem("leadData"); } catch (e) { /* ignore */ }
     } finally {
       setIsBooking(false);
     }
