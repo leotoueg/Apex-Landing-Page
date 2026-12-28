@@ -27,6 +27,7 @@ export const VARIANTS = {
     formTitle: "Get Your Free Estimate",
     projectType: "full-remodel",
     reviewOrder: null,
+    proof: { text: "From start to finish they delivered everything they promised. Highly recommend!", name: "Robert" },
   },
   "tub-to-shower": {
     id: "tub-to-shower",
@@ -42,6 +43,7 @@ export const VARIANTS = {
     formTitle: "Get Your Free Tub-to-Shower Estimate",
     projectType: "tub-to-shower",
     reviewOrder: ["Carlos Jones", "Frank Dowler", "Phillip Chapman", "Robert"],
+    proof: { text: "My new apex bathroom is absolutely stunning … they completed all the work in two days.", name: "Carlos Jones" },
   },
   "shower-remodel": {
     id: "shower-remodel",
@@ -57,6 +59,7 @@ export const VARIANTS = {
     formTitle: "Get Your Free Shower Estimate",
     projectType: "shower-remodel",
     reviewOrder: ["Carlos Jones", "Phillip Chapman", "kristi roberts", "Robert"],
+    proof: { text: "He responded quickly and took care of my bathroom problem. STRONGLY recommend.", name: "Phillip Chapman" },
   },
   "walk-in-showers": {
     id: "walk-in-showers",
@@ -72,5 +75,6 @@ export const VARIANTS = {
     formTitle: "Get Your Free Safety Shower Estimate",
     projectType: "walk-in-safety",
     reviewOrder: ["Frank Dowler", "Irene Romero", "Danion Moseby", "Clint Roberts"],
+    proof: { text: "I feel good knowing that my mom is going to be safe.", name: "Frank Dowler" },
   },
 };
