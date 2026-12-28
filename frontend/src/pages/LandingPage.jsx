@@ -8,9 +8,7 @@ import { toast } from "sonner";
 import { VARIANTS, PROJECT_TYPES } from "./variants";
 import { offer } from "../lib/offer";
 import { captureAttribution, getAttribution, pushToDataLayer } from "../lib/tracking";
-
-const PHONE_NUMBER = "+1 (817)-506-9696";
-const PHONE_HREF = "tel:+18175069696";
+import { PHONE_NUMBER, PHONE_HREF, callHref } from "../lib/phone";
 const FORM_WEBHOOK_URL = "https://services.leadconnectorhq.com/hooks/qTrXc3AYUYHnooyh3gIB/webhook-trigger/c26b38d9-061a-40fb-91ad-0990cfa7ca2b";
 const LOGO_URL = "https://customer-assets.emergentagent.com/job_apex-bath-pros/artifacts/m06telzz_logolp.png";
 const BUSINESS_NAME = "Apex Bath Remodeling Pros";
@@ -276,14 +274,16 @@ export default function LandingPage({ variant = "main" }) {
     }, 800);
   };
 
-  const handleCallClick = () => {
+  const handleCallClick = (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    const href = callHref();
     pushToDataLayer("click_call_button", {
       event_category: "Engagement",
       event_label: "Click to Call",
-      phone_number: PHONE_NUMBER,
+      phone_number: href.replace("tel:", ""),
       page: "landing",
     });
-    window.location.href = PHONE_HREF;
+    window.location.href = href;
   };
 
   const scrollToForm = () => {
@@ -322,7 +322,7 @@ export default function LandingPage({ variant = "main" }) {
               className="btn-cta flex items-center gap-2 text-sm md:text-base"
             >
               <Phone className="w-4 h-4 md:w-5 md:h-5" />
-              <span className="hidden sm:inline">{PHONE_NUMBER}</span>
+              <span className="hidden sm:inline" data-phone-display>{PHONE_NUMBER}</span>
               <span className="sm:hidden">Call Now</span>
             </button>
           </div>
@@ -804,7 +804,7 @@ export default function LandingPage({ variant = "main" }) {
               className="btn-blue text-lg px-8 flex items-center justify-center gap-2"
             >
               <Phone className="w-5 h-5" />
-              Call {PHONE_NUMBER.replace("+1 ", "")}
+              Call <span data-phone-display>{PHONE_NUMBER}</span>
             </Button>
           </div>
         </div>
@@ -815,7 +815,7 @@ export default function LandingPage({ variant = "main" }) {
         <div className="max-w-6xl mx-auto text-center">
           <h3 className="text-white text-xl font-bold mb-2">{BUSINESS_NAME}</h3>
           <p className="text-white/70 mb-4">Bathroom Remodeling Dallas | Fort Worth | DFW Area</p>
-          <a href={PHONE_HREF} className="text-[#FF6C00] font-semibold text-lg hover:underline">{PHONE_NUMBER}</a>
+          <a href={PHONE_HREF} onClick={handleCallClick} className="text-[#FF6C00] font-semibold text-lg hover:underline" data-phone-display data-testid="footer-phone">{PHONE_NUMBER}</a>
           {promo.terms && <p className="text-white/50 text-xs mt-6 max-w-2xl mx-auto">{promo.terms}</p>}
           <p className="text-white/50 text-sm mt-4">© {new Date().getFullYear()} {BUSINESS_NAME}. All rights reserved.</p>
         </div>
