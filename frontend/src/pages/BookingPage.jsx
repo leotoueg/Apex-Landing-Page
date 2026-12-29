@@ -12,7 +12,15 @@ const BOOKING_WEBHOOK_URL = "https://services.leadconnectorhq.com/hooks/qTrXc3AY
 // Available time slots
 const TIME_SLOTS = ["10:00 AM", "2:00 PM", "6:00 PM"];
 
-// Generate next 4 days (Mon-Sat only)
+// Days with no appointments, as month-day (every year). Add more like "12-25".
+const CLOSED_DAYS = ["01-01"]; // New Year's Day
+
+const isClosedDay = (date) => {
+  const md = `${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  return CLOSED_DAYS.includes(md);
+};
+
+// Generate next 4 open days (Mon-Sat only, skipping closed days)
 const getAvailableDays = () => {
   const days = [];
   const today = new Date();
@@ -23,8 +31,8 @@ const getAvailableDays = () => {
     date.setDate(today.getDate() + count);
     const dayOfWeek = date.getDay();
     
-    // Skip Sunday (0)
-    if (dayOfWeek !== 0) {
+    // Skip Sunday (0) and closed days
+    if (dayOfWeek !== 0 && !isClosedDay(date)) {
       days.push({
         date: date,
         dayName: date.toLocaleDateString("en-US", { weekday: "short" }),
